@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>KipiYakala | Açık Kaynak Kodlu Kip Oyunu</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root { --p1: #007aff; --p2: #ff3b30; --accent: #ffcc00; --bg: #ffffff; }
+        * { box-sizing: border-box; user-select: none; touch-action: none; margin: 0; padding: 0; }
+        body { background: var(--bg); font-family: 'Inter', sans-serif; height: 100vh; overflow: hidden; color: #1d1d1f; }
+
+        /* GİRİŞ EKRANI */
+        #menu { position: fixed; inset: 0; background: white; z-index: 2000; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+        .logo { font-size: 4.5rem; font-weight: 900; letter-spacing: -4px; margin-bottom: 5px; }
+        .logo span { color: var(--p1); }
+        .sub-desc { color: #8e8e93; font-size: 1.1rem; margin-bottom: 40px; font-weight: 500; letter-spacing: 1px; text-transform: uppercase; }
+        .start-btn { padding: 25px 100px; background: #000; color: #fff; border-radius: 100px; font-weight: 700; cursor: pointer; border: none; font-size: 1.4rem; transition: 0.3s; }
+        .start-btn:hover { transform: scale(1.05); box-shadow: 0 25px 50px rgba(0,0,0,0.15); }
+
+        /* ARENA */
+        #game { display: none; width: 100vw; height: 100vh; position: relative; }
+        .side { flex: 1; position: relative; border-left: 1px solid #f2f2f7; transition: background 0.3s; }
+        .score-huge { position: absolute; top: 8%; width: 100%; text-align: center; font-size: 12rem; font-weight: 900; color: #f2f2f7; z-index: 0; pointer-events: none; }
+
+        /* MERKEZ PANEL */
+        #hud {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: rgba(255,255,255,0.98); padding: 45px; border-radius: 50px; width: 420px;
+            box-shadow: 0 45px 90px rgba(0,0,0,0.12); z-index: 100; text-align: center; border: 1px solid #eee;
+        }
+        .time-box { width: 100%; height: 8px; background: #e5e5ea; border-radius: 10px; margin-top: 30px; overflow: hidden; }
+        #time-bar { width: 100%; height: 100%; background: var(--p1); transition: width 0.1s linear; }
+
+        /* KARTLAR */
+        .word-card {
+            position: absolute; padding: 24px 48px; background: #fff; border-radius: 100px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.06); cursor: pointer; z-index: 50;
+            border: 1px solid #efeff4; text-align: center; animation: fall linear forwards; font-weight: 700; font-size: 1.3rem;
+        }
+        .hint-sub { display: block; font-size: 0.75rem; color: #000; font-weight: 900; margin-top: 8px; border-top: 2px solid var(--accent); padding-top: 6px; text-transform: uppercase; }
+
+        /* MAĞAZA */
+        .btn-store {
+            position: absolute; bottom: 50px; left: 50%; transform: translateX(-50%);
+            padding: 20px 45px; border-radius: 100px; border: none; font-weight: 800;
+            background: #f2f2f7; color: #aeaeb2; cursor: not-allowed; transition: 0.4s; z-index: 150; font-size: 0.95rem;
+        }
+        .btn-store.ready { background: var(--accent); color: #000; cursor: pointer; box-shadow: 0 15px 35px rgba(255,204,0,0.4); transform: translateX(-50%) scale(1.05); }
+        .btn-store.active { background: #000; color: #fff; animation: flash 1s infinite; }
+
+        @keyframes flash { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        @keyframes fall { from { transform: translateY(-120px); } to { transform: translateY(110vh); } }
+        .wrong-hit { background: rgba(255, 59, 48, 0.15) !important; animation: shake 0.2s ease-in-out; }
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+    </style>
+</head>
+<body>
+
+<div id="menu">
+    <div class="logo">Kipi<span>Yakala</span></div>
+    <div class="sub-desc">Açık Kaynak Kodlu Kip Oyunu</div>
+    <button class="start-btn" onclick="init()">DÜELLOYU BAŞLAT</button>
+</div>
+
+<div id="game">
+    <div id="p1" class="side">
+        <div class="score-huge" id="p1-score">0</div>
+        <div id="p1-zone"></div>
+        <button id="p1-btn" class="btn-store" onclick="buy(0)">İPUCU AL (50P)</button>
+    </div>
+
+    <div id="hud">
+        <div style="font-size: 0.75rem; font-weight: 800; color: #aeaeb2; letter-spacing: 4px;">HEDEF ANALİZİ</div>
+        <h2 id="target-ui" style="font-size: 2.2rem; margin: 15px 0;">...</h2>
+        <div id="reward-ui" style="color: var(--p1); font-weight: 900; font-size: 1rem;">+10 PUAN</div>
+        <div class="time-box"><div id="time-bar"></div></div>
+    </div>
+
+    <div id="p2" class="side">
+        <div class="score-huge" id="p2-score">0</div>
+        <div id="p2-zone"></div>
+        <button id="p2-btn" class="btn-store" onclick="buy(1)">İPUCU AL (50P)</button>
+    </div>
+</div>
+
+<script>
+    const database = [
+        { cat: "İş (Kılış) Fiili", val: 10, hint: "Neyi? / Onu ____", words: ["boyadı", "yazmış", "taşıyacağız", "yıkıyor", "anlattılar"], fakes: ["uzamış", "sarardı", "durdu"] },
+        { cat: "Oluş Fiili", val: 10, hint: "Zamanla Değişim", words: ["sarardı", "uzamış", "bayatladı", "paslanır", "çürümüş", "yaşlandı"], fakes: ["kırdı", "getirdi"] },
+        { cat: "Gereklilik Kipi", val: 15, hint: "-meli / -malı", words: ["ütülemeliyim", "çalışmalısın", "bakmalı", "boyamamalıyız"], fakes: ["gelse", "yapsın"] },
+        { cat: "Anlam Kayması", val: 30, hint: "Kip/Zaman Uyumu Yok", words: ["Yarın geliyor.", "Her sabah yapar.", "Hoca bir gün biner.", "Haftaya uğrarız."], fakes: ["Dün uğradık.", "Okuyorum."] },
+        { cat: "Emir Kipi", val: 20, hint: "Şahıs Odaklı / Eksiz", words: ["gezin", "süzül", "in", "ak", "yapmasınlar", "durun", "sessiz ol"], fakes: ["gelsinler", "baksa"] },
+        { cat: "İstek Kipi", val: 20, hint: "-e / -a / -elim", words: ["geleydin", "yaşayalım", "bakasın", "girelim", "öğrenelim"], fakes: ["yap", "dur", "gidin"] },
+        { cat: "Geniş Zaman", val: 10, hint: "-r / -ar / -maz", words: ["yaparız", "gelmez", "uyur", "bilirsin", "biter"], fakes: ["yaptı", "yapıyor"] }
+    ];
+
+    let g = { active: false, pts: [0, 0], task: null, time: 100, powers: [false, false] };
+
+    function init() {
+        document.getElementById('menu').style.display = 'none';
+        document.getElementById('game').style.display = 'flex';
+        g.active = true;
+        next(); spawnLoop(); timerLoop();
+    }
+
+    function next() {
+        g.task = database[Math.floor(Math.random() * database.length)];
+        document.getElementById('target-ui').innerText = g.task.cat;
+        document.getElementById('reward-ui').innerText = "+" + g.task.val + " PUAN";
+        g.time = 100;
+    }
+
+    function timerLoop() {
+        if(!g.active) return;
+        g.time -= 0.65;
+        document.getElementById('time-bar').style.width = g.time + "%";
+        if(g.time <= 0) { clearZone(); next(); }
+        setTimeout(timerLoop, 50);
+    }
+
+    function spawnLoop() {
+        if(!g.active) return;
+        const correct = Math.random() > 0.45;
+        const word = correct ? g.task.words[Math.floor(Math.random()*g.task.words.length)] : database[Math.floor(Math.random()*database.length)].words[0];
+        
+        makeWord('p1', word, correct, 0);
+        makeWord('p2', word, correct, 1);
+        
+        const delay = Math.max(700, 1700 - (g.pts[0]+g.pts[1])*2);
+        setTimeout(spawnLoop, delay);
+    }
+
+    function makeWord(p, txt, isOk, idx) {
+        const zone = document.getElementById(p + '-zone');
+        const card = document.createElement('div');
+        card.className = 'word-card';
+        card.innerHTML = `<span>${txt}</span>` + (g.powers[idx] && isOk ? `<span class="hint-sub">${g.task.hint}</span>` : '');
+        card.style.left = (Math.random()*60 + 10) + "%";
+        card.style.animationDuration = "5.5s";
+
+        card.onpointerdown = () => {
+            if(isOk) {
+                g.pts[idx] += g.task.val;
+                clearZone(); next();
+            } else {
+                g.pts[idx] = Math.max(0, g.pts[idx] - 10);
+                const s = document.getElementById(p);
+                s.classList.add('wrong-hit');
+                setTimeout(()=>s.classList.remove('wrong-hit'), 200);
+            }
+            refresh(); card.remove();
+        };
+        zone.appendChild(card);
+        card.addEventListener('animationend', () => card.remove());
+    }
+
+    function buy(idx) {
+        if(g.pts[idx] >= 50 && !g.powers[idx]) {
+            g.pts[idx] -= 50;
+            g.powers[idx] = true;
+            refresh();
+            const b = document.getElementById(`p${idx+1}-btn`);
+            b.classList.add('active');
+            b.innerText = "AVANTAJ AKTİF!";
+            setTimeout(() => {
+                g.powers[idx] = false;
+                b.classList.remove('active');
+                refresh();
+            }, 15000);
+        }
+    }
+
+    function refresh() {
+        document.getElementById('p1-score').innerText = g.pts[0];
+        document.getElementById('p2-score').innerText = g.pts[1];
+        [0, 1].forEach(i => {
+            const b = document.getElementById(`p${i+1}-btn`);
+            if(g.powers[i]) return;
+            if(g.pts[i] >= 50) { b.classList.add('ready'); b.innerText = "İPUCU AKTİF ET (50P)"; }
+            else { b.classList.remove('ready'); b.innerText = "İPUCU AL (50P)"; }
+        });
+        if(g.pts[0] >= 500 || g.pts[1] >= 500) {
+            g.active = false; alert("ŞAMPİYON BELLİ OLDU!"); location.reload();
+        }
+    }
+
+    function clearZone() { document.querySelectorAll('.word-card').forEach(w => w.remove()); }
+</script>
+</body>
+</html>
